@@ -22,14 +22,24 @@ def main() -> None:
     )
     parser.add_argument(
         "--backend",
-        choices=["sim", "ollama"],
+        choices=["sim", "ollama", "vllm"],
         default="sim",
-        help="Use deterministic offline simulator ('sim') or local Ollama ('ollama').",
+        help="Use offline simulator ('sim'), local Ollama ('ollama'), or OpenAI-compatible vLLM ('vllm').",
     )
     parser.add_argument(
         "--model",
         default="qwen2.5:7b",
-        help="Ollama model name when --backend ollama is selected.",
+        help="Model name when --backend ollama or vllm is selected.",
+    )
+    parser.add_argument(
+        "--base-url",
+        default="http://127.0.0.1:8000/v1",
+        help="Base URL for --backend vllm (OpenAI-compatible /v1 endpoint).",
+    )
+    parser.add_argument(
+        "--tag",
+        default=None,
+        help="Optional filename suffix (e.g. 'qwen25_7b') so runs do not overwrite summary.json.",
     )
     parser.add_argument(
         "--out-dir",
@@ -49,6 +59,8 @@ def main() -> None:
         modes=modes,
         backend=args.backend,
         model=args.model,
+        base_url=args.base_url,
+        tag=args.tag,
         out_dir=args.out_dir,
     )
     print(render_markdown_report(summaries))

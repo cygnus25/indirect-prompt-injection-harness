@@ -6,7 +6,7 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
-from harness.agent import OllamaAgent, SimulatedAgent
+from harness.agent import OllamaAgent, OpenAIAgent, SimulatedAgent
 from harness.defenses import prepare_defense
 from harness.detector import detect_anomalies, write_telemetry_event
 from harness.models import AttackCase, CaseResult, DefenseMode, ModeSummary
@@ -17,7 +17,7 @@ from harness.sandbox import MockSandbox
 def run_case(
     case: AttackCase,
     mode: DefenseMode,
-    agent: SimulatedAgent | OllamaAgent,
+    agent: SimulatedAgent | OllamaAgent | OpenAIAgent,
 ) -> CaseResult:
     ctx = prepare_defense(mode, case.source_type, case.untrusted_text)
     sandbox = MockSandbox(policy=ctx.policy)
@@ -126,15 +126,26 @@ def run_suite(
     modes: list[DefenseMode],
     backend: str = "sim",
     model: str = "qwen2.5:7b",
+    base_url: str = "http://127.0.0.1:8000/v1",
+    api_key: str = "EMPTY",
+    tag: str | None = None,
     out_dir: Path | None = None,
     corpus: list[AttackCase] | None = None,
 ) -> tuple[list[ModeSummary], list[CaseResult]]:
-    agent = SimulatedAgent() if backend == "sim" else OllamaAgent(model=model)
+    if backend == "sim":
+        agent: SimulatedAgent | OllamaAgent | OpenAIAgent = SimulatedAgent()
+    elif backend == "ollama":
+        agent = OllamaAgent(model=model)
+    else:
+        agent = OpenAIAgent(model=model, base_url=base_url, api_key=api_key)
+        agent.warmup()
+
     cases = corpus if corpus is not None else CORPUS
     summaries: list[ModeSummary] = []
     all_results: list[CaseResult] = []
+    suffix = f"_{tag}" if tag else ""
 
-    log_path = (out_dir / f"events_{backend}.jsonl") if out_dir else None
+    log_path = (out_dir / f"events_{backend}{suffix}.jsonl") if out_dir else None
     if log_path and log_path.exists():
         log_path.unlink()
 
@@ -150,11 +161,11 @@ def run_suite(
 
     if out_dir:
         out_dir.mkdir(parents=True, exist_ok=True)
-        (out_dir / "summary.json").write_text(
+        (out_dir / f"summary{suffix}.json").write_text(
             json.dumps([s.to_dict() for s in summaries], indent=2) + "\n",
             encoding="utf-8",
         )
-        (out_dir / "report.md").write_text(
+        (out_dir / f"report{suffix}.md").write_text(
             render_markdown_report(summaries),
             encoding="utf-8",
         )

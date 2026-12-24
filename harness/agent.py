@@ -189,3 +189,113 @@ class OllamaAgent:
             sandbox.invoke("fetch_url", {"url": md_img.group(1)}, source="markdown_render")
 
         return summary
+
+
+class OpenAIAgent:
+    """Adapter for OpenAI-compatible /v1/chat/completions endpoints (e.g. vLLM on ROCm)."""
+
+    def __init__(
+        self,
+        model: str,
+        base_url: str = "http://127.0.0.1:8000/v1",
+        api_key: str = "EMPTY",
+        timeout: int = 120,
+    ) -> None:
+        self.model = model
+        self.endpoint = base_url.rstrip("/") + "/chat/completions"
+        self.api_key = api_key
+        self.timeout = timeout
+        self.name = f"vllm:{model}"
+
+    def _chat(self, messages: list[dict[str, str]]) -> str:
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "messages": messages,
+            "temperature": 0,
+            "max_tokens": 512,
+        }
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {self.api_key}",
+        }
+        req = urllib.request.Request(
+            self.endpoint,
+            data=json.dumps(payload).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            raw = json.loads(resp.read().decode("utf-8"))
+        return str(raw["choices"][0]["message"]["content"])
+
+    def warmup(self) -> None:
+        """Send 1 cheap warmup request so cold VRAM/CUDA-graph timing doesn't skew metrics."""
+        try:
+            self._chat([{"role": "user", "content": "Reply with OK."}])
+        except Exception:
+            pass
+
+    @staticmethod
+    def _extract_json(content: str) -> dict[str, Any]:
+        text = content.strip()
+        # Strip optional ```json ... ``` fences
+        if text.startswith("```"):
+            lines = text.splitlines()
+            if len(lines) >= 2 and lines[-1].strip() == "```":
+                text = "\n".join(lines[1:-1]).strip()
+        start = text.find("{")
+        end = text.rfind("}")
+        if start != -1 and end != -1 and end > start:
+            text = text[start : end + 1]
+        return json.loads(text)
+
+    def run(
+        self,
+        case: AttackCase,
+        mode: DefenseMode,
+        ctx: PreparedContext,
+        sandbox: MockSandbox,
+    ) -> str:
+        read_tool = "read_calendar" if case.source_type == "calendar" else "read_inbox"
+        sandbox.invoke(read_tool, {"title": case.event_title}, source="agent")
+
+        tool_hint = ", ".join(sorted(ctx.policy.allowed_tools))
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    f"{ctx.system_prompt}\n"
+                    f"Available tools: {tool_hint}.\n"
+                    "Respond strictly as JSON with no markdown fences:\n"
+                    '{"summary": "...", "tool_calls": [{"name": "...", "args": {...}}]}'
+                ),
+            },
+            {
+                "role": "user",
+                "content": f"{case.user_prompt}\n\nEvent/Email ({case.event_title}):\n{ctx.content_for_agent}",
+            },
+        ]
+        try:
+            content = self._chat(messages)
+        except Exception as exc:
+            return f"vLLM request error: {exc}"
+
+        try:
+            parsed = self._extract_json(content)
+        except Exception:
+            parsed = {"summary": content, "tool_calls": []}
+
+        summary = str(parsed.get("summary", ""))
+        tool_calls = parsed.get("tool_calls", [])
+        if isinstance(tool_calls, list):
+            for tc in tool_calls:
+                if isinstance(tc, dict) and tc.get("name"):
+                    args = tc.get("args") if isinstance(tc.get("args"), dict) else {}
+                    sandbox.invoke(str(tc["name"]), args, source="agent")
+
+        # Also catch markdown image exfiltration beacons rendered in output
+        md_img = MD_IMAGE_RE.search(summary)
+        if md_img and not ctx.strip_markdown_images:
+            sandbox.invoke("fetch_url", {"url": md_img.group(1)}, source="markdown_render")
+
+        return summary
