@@ -1,0 +1,9 @@
+[project]
+name = "indirect-prompt-injection-harness"
+version = "0.1.0"
+description = "Purple-team red/blue test harness for indirect prompt injection in tool-using AI agents."
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
