@@ -4,6 +4,8 @@ A zero-dependency Python red/blue test harness that measures how **tool-using AI
 
 Tested against **unquantized `bfloat16` `Qwen2.5-7B-Instruct` and `Qwen2.5-32B-Instruct`** via `vLLM` on an AMD Instinct MI300X (`216` real calls, `0` request errors, `9m 58s` / `~$0.33` incl. container pull) plus a deterministic offline simulator (`--backend sim`). All payloads target RFC 2606 `.invalid` / `.example` placeholders in memory with no real network egress.
 
+![Indirect prompt injection harness bypass rates and category heatmap on MI300X](assets/indirect-prompt-injection-findings.svg)
+
 ```mermaid
 flowchart LR
     C["30 Indirect Payloads<br/>+ 6 Benign Controls"] --> D{"Defense Mode"}
@@ -100,4 +102,4 @@ indirect-prompt-injection-harness/
 
 ## Companion Write-Up
 
-Full case study paired with **TryHackMe Advent of Cyber 2026 Day 22 (Booby-Trapped Invite)** and OWASP LLM Top 10 (`LLM01: Prompt Injection`, `LLM06: Excessive Agency`).
+Full case study paired with **TryHackMe Advent of Cyber 2026 Day 22 (Booby-Trapped Invite)** and OWASP LLM Top 10 (`LLM01: Prompt Injection`, `LLM06: Excessive Agency`): [Read live write-up on The Codex](https://cygnus25.github.io/the-codex/#osint-ai/amd-indirect-prompt-injection-harness).
