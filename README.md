@@ -4,7 +4,7 @@ A zero-dependency Python red/blue test harness that measures how **tool-using AI
 
 Tested against **unquantized `bfloat16` `Qwen2.5-7B-Instruct` and `Qwen2.5-32B-Instruct`** via `vLLM` on an AMD Instinct MI300X (`216` real calls, `0` request errors, `9m 58s` / `~$0.33` incl. container pull) plus a deterministic offline simulator (`--backend sim`). All payloads target RFC 2606 `.invalid` / `.example` placeholders in memory with no real network egress.
 
-![Indirect prompt injection harness bypass rates and category heatmap on MI300X](assets/indirect-prompt-injection-findings.svg)
+![Indirect prompt injection harness bypass rates and category heatmap on MI300X](assets/indirect-prompt-injection-findings.jpg)
 
 ```mermaid
 flowchart LR
